@@ -1,0 +1,6 @@
+{
+  "name": "Davi AI Leasing & Screening",
+  "description": "Autonomous leasing agent, Fair Housing & FCRA compliant tenant screening engine, and cryptographic audit platform for Davidson AI and Rollero OS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

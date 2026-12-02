@@ -1,0 +1,312 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized Rollero OS platform administrator record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "TenantOrganization": {
+      "title": "TenantOrganization",
+      "description": "Isolated client tenant organization operating Davi AI Leasing & Screening inside Rollero OS.",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "billingTier": { "type": "string", "enum": ["A_LA_CARTE", "FULL_ECOSYSTEM"] },
+        "unitCount": { "type": "integer" },
+        "tspMinCreditScore": { "type": "integer" },
+        "tspMinIncomeRatio": { "type": "number" },
+        "tspMaxEvictions": { "type": "integer" },
+        "allowGuarantor": { "type": "boolean" },
+        "staffUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tenantId",
+        "name",
+        "ownerUid",
+        "billingTier",
+        "unitCount",
+        "tspMinCreditScore",
+        "tspMinIncomeRatio",
+        "tspMaxEvictions",
+        "allowGuarantor",
+        "staffUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TenantMember": {
+      "title": "TenantMember",
+      "description": "Property staff membership record for tenant-scoped RBAC.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["ADMIN", "LEASING_AGENT"] },
+        "addedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "addedBy", "createdAt"]
+    },
+    "LeasingModuleConfig": {
+      "title": "LeasingModuleConfig",
+      "description": "Governance and isolated RAG knowledge store configuration for the Davi Leasing & Screening module.",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "moduleScope": { "type": "string", "enum": ["davi_leasing"] },
+        "governanceVersion": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "ragToursJson": { "type": "string", "minLength": 2, "maxLength": 50000 },
+        "ragScreeningJson": { "type": "string", "minLength": 2, "maxLength": 50000 },
+        "ragLeaseJson": { "type": "string", "minLength": 2, "maxLength": 50000 },
+        "ragSupervisorJson": { "type": "string", "minLength": 2, "maxLength": 50000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tenantId",
+        "tenantOwnerUid",
+        "moduleScope",
+        "governanceVersion",
+        "ragToursJson",
+        "ragScreeningJson",
+        "ragLeaseJson",
+        "ragSupervisorJson",
+        "updatedAt"
+      ]
+    },
+    "ProspectConversation": {
+      "title": "ProspectConversation",
+      "description": "Autonomous Davi AI prospect inquiry conversation record with Fair Housing guardrail tracking.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "applicantUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "prospectName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "channel": { "type": "string", "enum": ["WEB_PORTAL", "SMS", "EMAIL", "VOICE"] },
+        "guardrailTriggered": { "type": "boolean" },
+        "lastMessageSummary": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "ragStoreUsed": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "messages": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "conversationId",
+        "tenantId",
+        "tenantOwnerUid",
+        "applicantUid",
+        "prospectName",
+        "propertyId",
+        "channel",
+        "guardrailTriggered",
+        "lastMessageSummary",
+        "ragStoreUsed",
+        "messages",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ScheduledTour": {
+      "title": "ScheduledTour",
+      "description": "Tour booking scheduled autonomously by Davi AI or staff.",
+      "type": "object",
+      "properties": {
+        "tourId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "applicantUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "prospectName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "prospectEmail": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "propertyName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "unitType": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "scheduledSlot": { "type": "string", "minLength": 4, "maxLength": 80 },
+        "tourType": { "type": "string", "enum": ["SELF_GUIDED", "AGENT_LED", "VIRTUAL_3D"] },
+        "status": { "type": "string", "enum": ["CONFIRMED", "COMPLETED", "CANCELLED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tourId",
+        "tenantId",
+        "tenantOwnerUid",
+        "applicantUid",
+        "prospectName",
+        "prospectEmail",
+        "propertyId",
+        "propertyName",
+        "unitType",
+        "scheduledSlot",
+        "tourType",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeasingApplication": {
+      "title": "LeasingApplication",
+      "description": "Rental application and screening workflow record with masked PII, objective score, human sign-off, FCRA adverse action, and lease execution state.",
+      "type": "object",
+      "properties": {
+        "applicationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "applicantUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "applicantName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "applicantEmail": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "propertyName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "unitNumber": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "monthlyRent": { "type": "number" },
+        "securityDeposit": { "type": "number" },
+        "propertyYearBuilt": { "type": "integer" },
+        "maskedSsn": { "type": "string", "minLength": 11, "maxLength": 11, "pattern": "^XXX-XX-[0-9]{4}$" },
+        "idProvider": { "type": "string", "enum": ["PERSONA", "ID_ME"] },
+        "idVerificationStatus": { "type": "string", "enum": ["VERIFIED_HSM", "PENDING"] },
+        "documentSha256": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "monthlyGrossIncome": { "type": "number" },
+        "creditScore": { "type": "integer" },
+        "evictionCount": { "type": "integer" },
+        "objectiveScore": { "type": "integer" },
+        "recommendedOutcome": { "type": "string", "enum": ["MATCH_PASSED", "CONDITIONAL", "DENIAL"] },
+        "status": {
+          "type": "string",
+          "enum": [
+            "SUBMITTED",
+            "SCREENED_PASS",
+            "PENDING_HUMAN_REVIEW",
+            "CONDITIONALLY_APPROVED",
+            "APPROVED",
+            "ADVERSE_ACTION_ISSUED",
+            "LEASE_EXECUTED"
+          ]
+        },
+        "humanReviewerUid": { "type": "string", "maxLength": 128 },
+        "humanReviewerEmail": { "type": "string", "maxLength": 254 },
+        "humanSignOffNote": { "type": "string", "maxLength": 1000 },
+        "adverseActionNoticeText": { "type": "string", "maxLength": 8000 },
+        "leadPaintAcknowledged": { "type": "boolean" },
+        "leaseSignatureBlock": { "type": "string", "maxLength": 512 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "applicationId",
+        "tenantId",
+        "tenantOwnerUid",
+        "applicantUid",
+        "applicantName",
+        "applicantEmail",
+        "propertyId",
+        "propertyName",
+        "unitNumber",
+        "monthlyRent",
+        "securityDeposit",
+        "propertyYearBuilt",
+        "maskedSsn",
+        "idProvider",
+        "idVerificationStatus",
+        "documentSha256",
+        "monthlyGrossIncome",
+        "creditScore",
+        "evictionCount",
+        "objectiveScore",
+        "recommendedOutcome",
+        "status",
+        "leadPaintAcknowledged",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EvaluationAuditLog": {
+      "title": "EvaluationAuditLog",
+      "description": "Append-only cryptographic audit trail entry complying with ESIGN/UETA & FCRA Section 4.2.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "applicantUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "applicationId": { "type": "string", "maxLength": 128 },
+        "actionType": {
+          "type": "string",
+          "enum": [
+            "SCREENING_QUERY",
+            "CRITERIA_MATCH_EVAL",
+            "HUMAN_SIGNOFF",
+            "ADVERSE_ACTION_ISSUED",
+            "LEASE_EXECUTED",
+            "FAIR_HOUSING_BLOCK"
+          ]
+        },
+        "timestampIso": { "type": "string", "minLength": 20, "maxLength": 40 },
+        "ipAddress": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "payloadHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "signatureBlock": { "type": "string", "minLength": 12, "maxLength": 512 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "eventId",
+        "tenantId",
+        "tenantOwnerUid",
+        "applicantUid",
+        "actionType",
+        "timestampIso",
+        "ipAddress",
+        "payloadHash",
+        "signatureBlock",
+        "summary",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Platform administrators for Rollero OS."
+    },
+    "/tenants/{tenantId}": {
+      "schema": { "$ref": "#/entities/TenantOrganization" },
+      "description": "Root tenant organization document enforcing strict multi-tenant boundary."
+    },
+    "/tenants/{tenantId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/TenantMember" },
+      "description": "Authorized property management staff (ADMIN / LEASING_AGENT) for the tenant."
+    },
+    "/tenants/{tenantId}/davi_ai_modules/{moduleId}": {
+      "schema": { "$ref": "#/entities/LeasingModuleConfig" },
+      "description": "Davi AI module governance and isolated RAG knowledge stores (docId: leasing)."
+    },
+    "/tenants/{tenantId}/davi_ai_modules/{moduleId}/prospect_conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/ProspectConversation" },
+      "description": "Tenant-isolated prospect chat transcripts with Fair Housing guardrail state."
+    },
+    "/tenants/{tenantId}/davi_ai_modules/{moduleId}/scheduled_tours/{tourId}": {
+      "schema": { "$ref": "#/entities/ScheduledTour" },
+      "description": "Tenant-isolated property tours scheduled by Davi AI or staff."
+    },
+    "/tenants/{tenantId}/davi_ai_modules/{moduleId}/applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/LeasingApplication" },
+      "description": "Tenant-isolated rental applications with masked PII, objective scores, human sign-off, and lease execution."
+    },
+    "/tenants/{tenantId}/davi_ai_modules/{moduleId}/evaluation_logs/{evaluationId}": {
+      "schema": { "$ref": "#/entities/EvaluationAuditLog" },
+      "description": "Append-only immutable cryptographic audit log ledger."
+    }
+  }
+}

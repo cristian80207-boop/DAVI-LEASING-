@@ -1,0 +1,544 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================
+    // Global Hardened Helper Primitives
+    // =========================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isEmailAdmin() {
+      return isVerified() && request.auth.token.email == 'crisis80215@gmail.com';
+    }
+
+    function isAdmin() {
+      return isEmailAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isTenantOwner(tenantId) {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/tenants/$(tenantId)) &&
+        get(/databases/$(database)/documents/tenants/$(tenantId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isTenantStaff(tenantId) {
+      return isAdmin() || isTenantOwner(tenantId) || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid)).data.role in ['ADMIN', 'LEASING_AGENT']
+      );
+    }
+
+    function isTenantAdmin(tenantId) {
+      return isAdmin() || isTenantOwner(tenantId) || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid)).data.role == 'ADMIN'
+      );
+    }
+
+    // =========================================================
+    // Validation Blueprints
+    // =========================================================
+
+    function isValidAdminUser(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == uid &&
+        isValidString(data.email, 3, 254) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTenant(data, tenantId) {
+      return data.keys().hasAll([
+          'tenantId', 'name', 'ownerUid', 'billingTier', 'unitCount',
+          'tspMinCreditScore', 'tspMinIncomeRatio', 'tspMaxEvictions',
+          'allowGuarantor', 'staffUids', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'tenantId', 'name', 'ownerUid', 'billingTier', 'unitCount',
+          'tspMinCreditScore', 'tspMinIncomeRatio', 'tspMaxEvictions',
+          'allowGuarantor', 'staffUids', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.tenantId) &&
+        data.tenantId == tenantId &&
+        isValidString(data.name, 2, 120) &&
+        isValidId(data.ownerUid) &&
+        data.billingTier in ['A_LA_CARTE', 'FULL_ECOSYSTEM'] &&
+        data.unitCount is int && data.unitCount >= 1 && data.unitCount <= 500000 &&
+        data.tspMinCreditScore is int && data.tspMinCreditScore >= 300 && data.tspMinCreditScore <= 850 &&
+        (data.tspMinIncomeRatio is float || data.tspMinIncomeRatio is int) &&
+        data.tspMinIncomeRatio >= 1 && data.tspMinIncomeRatio <= 10 &&
+        data.tspMaxEvictions is int && data.tspMaxEvictions >= 0 && data.tspMaxEvictions <= 10 &&
+        data.allowGuarantor is bool &&
+        data.staffUids is list && data.staffUids.size() >= 1 && data.staffUids.size() <= 20 &&
+        data.staffUids[0] is string &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTenantMember(data, memberUid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'addedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'addedBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == memberUid &&
+        isValidString(data.email, 3, 254) &&
+        isValidString(data.displayName, 1, 120) &&
+        data.role in ['ADMIN', 'LEASING_AGENT'] &&
+        isValidId(data.addedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidLeasingModuleConfig(data, tenantId) {
+      return data.keys().hasAll([
+          'tenantId', 'tenantOwnerUid', 'moduleScope', 'governanceVersion',
+          'ragToursJson', 'ragScreeningJson', 'ragLeaseJson', 'ragSupervisorJson', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'tenantId', 'tenantOwnerUid', 'moduleScope', 'governanceVersion',
+          'ragToursJson', 'ragScreeningJson', 'ragLeaseJson', 'ragSupervisorJson', 'updatedAt'
+        ]) &&
+        isValidId(data.tenantId) &&
+        data.tenantId == tenantId &&
+        isValidId(data.tenantOwnerUid) &&
+        data.moduleScope == 'davi_leasing' &&
+        isValidString(data.governanceVersion, 1, 32) &&
+        isValidString(data.ragToursJson, 2, 50000) &&
+        isValidString(data.ragScreeningJson, 2, 50000) &&
+        isValidString(data.ragLeaseJson, 2, 50000) &&
+        isValidString(data.ragSupervisorJson, 2, 50000) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data, tenantId, conversationId) {
+      return data.keys().hasAll([
+          'conversationId', 'tenantId', 'tenantOwnerUid', 'applicantUid',
+          'prospectName', 'propertyId', 'channel', 'guardrailTriggered',
+          'lastMessageSummary', 'ragStoreUsed', 'messages', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'conversationId', 'tenantId', 'tenantOwnerUid', 'applicantUid',
+          'prospectName', 'propertyId', 'channel', 'guardrailTriggered',
+          'lastMessageSummary', 'ragStoreUsed', 'messages', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.conversationId) &&
+        data.conversationId == conversationId &&
+        isValidId(data.tenantId) &&
+        data.tenantId == tenantId &&
+        isValidId(data.tenantOwnerUid) &&
+        isValidId(data.applicantUid) &&
+        isValidString(data.prospectName, 1, 120) &&
+        isValidString(data.propertyId, 1, 128) &&
+        data.channel in ['WEB_PORTAL', 'SMS', 'EMAIL', 'VOICE'] &&
+        data.guardrailTriggered is bool &&
+        isValidString(data.lastMessageSummary, 1, 1000) &&
+        isValidString(data.ragStoreUsed, 1, 128) &&
+        data.messages is list && data.messages.size() >= 1 && data.messages.size() <= 50 &&
+        data.messages[0] is map &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidScheduledTour(data, tenantId, tourId) {
+      return data.keys().hasAll([
+          'tourId', 'tenantId', 'tenantOwnerUid', 'applicantUid',
+          'prospectName', 'prospectEmail', 'propertyId', 'propertyName',
+          'unitType', 'scheduledSlot', 'tourType', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'tourId', 'tenantId', 'tenantOwnerUid', 'applicantUid',
+          'prospectName', 'prospectEmail', 'propertyId', 'propertyName',
+          'unitType', 'scheduledSlot', 'tourType', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.tourId) &&
+        data.tourId == tourId &&
+        isValidId(data.tenantId) &&
+        data.tenantId == tenantId &&
+        isValidId(data.tenantOwnerUid) &&
+        isValidId(data.applicantUid) &&
+        isValidString(data.prospectName, 1, 120) &&
+        isValidString(data.prospectEmail, 3, 254) &&
+        isValidString(data.propertyId, 1, 128) &&
+        isValidString(data.propertyName, 1, 140) &&
+        isValidString(data.unitType, 1, 80) &&
+        isValidString(data.scheduledSlot, 4, 80) &&
+        data.tourType in ['SELF_GUIDED', 'AGENT_LED', 'VIRTUAL_3D'] &&
+        data.status in ['CONFIRMED', 'COMPLETED', 'CANCELLED'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidApplication(data, tenantId, applicationId) {
+      return data.keys().hasAll([
+          'applicationId', 'tenantId', 'tenantOwnerUid', 'applicantUid',
+          'applicantName', 'applicantEmail', 'propertyId', 'propertyName',
+          'unitNumber', 'monthlyRent', 'securityDeposit', 'propertyYearBuilt',
+          'maskedSsn', 'idProvider', 'idVerificationStatus', 'documentSha256',
+          'monthlyGrossIncome', 'creditScore', 'evictionCount', 'objectiveScore',
+          'recommendedOutcome', 'status', 'leadPaintAcknowledged', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'applicationId', 'tenantId', 'tenantOwnerUid', 'applicantUid',
+          'applicantName', 'applicantEmail', 'propertyId', 'propertyName',
+          'unitNumber', 'monthlyRent', 'securityDeposit', 'propertyYearBuilt',
+          'maskedSsn', 'idProvider', 'idVerificationStatus', 'documentSha256',
+          'monthlyGrossIncome', 'creditScore', 'evictionCount', 'objectiveScore',
+          'recommendedOutcome', 'status', 'humanReviewerUid', 'humanReviewerEmail',
+          'humanSignOffNote', 'adverseActionNoticeText', 'leadPaintAcknowledged',
+          'leaseSignatureBlock', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.applicationId) &&
+        data.applicationId == applicationId &&
+        isValidId(data.tenantId) &&
+        data.tenantId == tenantId &&
+        isValidId(data.tenantOwnerUid) &&
+        isValidId(data.applicantUid) &&
+        isValidString(data.applicantName, 2, 120) &&
+        isValidString(data.applicantEmail, 3, 254) &&
+        isValidString(data.propertyId, 1, 128) &&
+        isValidString(data.propertyName, 1, 140) &&
+        isValidString(data.unitNumber, 1, 32) &&
+        (data.monthlyRent is float || data.monthlyRent is int) && data.monthlyRent >= 100 && data.monthlyRent <= 100000 &&
+        (data.securityDeposit is float || data.securityDeposit is int) && data.securityDeposit >= 0 && data.securityDeposit <= 300000 &&
+        data.propertyYearBuilt is int && data.propertyYearBuilt >= 1800 && data.propertyYearBuilt <= 2030 &&
+        isValidString(data.maskedSsn, 11, 11) &&
+        data.maskedSsn.matches('^XXX-XX-[0-9]{4}$') &&
+        data.idProvider in ['PERSONA', 'ID_ME'] &&
+        data.idVerificationStatus in ['VERIFIED_HSM', 'PENDING'] &&
+        isValidString(data.documentSha256, 64, 64) &&
+        data.documentSha256.matches('^[a-f0-9]{64}$') &&
+        (data.monthlyGrossIncome is float || data.monthlyGrossIncome is int) && data.monthlyGrossIncome >= 0 && data.monthlyGrossIncome <= 5000000 &&
+        data.creditScore is int && data.creditScore >= 300 && data.creditScore <= 850 &&
+        data.evictionCount is int && data.evictionCount >= 0 && data.evictionCount <= 50 &&
+        data.objectiveScore is int && data.objectiveScore >= 0 && data.objectiveScore <= 100 &&
+        data.recommendedOutcome in ['MATCH_PASSED', 'CONDITIONAL', 'DENIAL'] &&
+        data.status in [
+          'SUBMITTED', 'SCREENED_PASS', 'PENDING_HUMAN_REVIEW',
+          'CONDITIONALLY_APPROVED', 'APPROVED', 'ADVERSE_ACTION_ISSUED', 'LEASE_EXECUTED'
+        ] &&
+        data.leadPaintAcknowledged is bool &&
+        (!('humanReviewerUid' in data) || isValidString(data.humanReviewerUid, 0, 128)) &&
+        (!('humanReviewerEmail' in data) || isValidString(data.humanReviewerEmail, 0, 254)) &&
+        (!('humanSignOffNote' in data) || isValidString(data.humanSignOffNote, 0, 1000)) &&
+        (!('adverseActionNoticeText' in data) || isValidString(data.adverseActionNoticeText, 0, 8000)) &&
+        (!('leaseSignatureBlock' in data) || isValidString(data.leaseSignatureBlock, 0, 512)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEvaluationLog(data, tenantId) {
+      return data.keys().hasAll([
+          'eventId', 'tenantId', 'tenantOwnerUid', 'applicantUid',
+          'actionType', 'timestampIso', 'ipAddress', 'payloadHash',
+          'signatureBlock', 'summary', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'eventId', 'tenantId', 'tenantOwnerUid', 'applicantUid', 'applicationId',
+          'actionType', 'timestampIso', 'ipAddress', 'payloadHash',
+          'signatureBlock', 'summary', 'createdAt'
+        ]) &&
+        isValidString(data.eventId, 8, 64) &&
+        isValidId(data.tenantId) &&
+        data.tenantId == tenantId &&
+        isValidId(data.tenantOwnerUid) &&
+        isValidId(data.applicantUid) &&
+        (!('applicationId' in data) || isValidString(data.applicationId, 0, 128)) &&
+        data.actionType in [
+          'SCREENING_QUERY', 'CRITERIA_MATCH_EVAL', 'HUMAN_SIGNOFF',
+          'ADVERSE_ACTION_ISSUED', 'LEASE_EXECUTED', 'FAIR_HOUSING_BLOCK'
+        ] &&
+        isValidString(data.timestampIso, 20, 40) &&
+        isValidString(data.ipAddress, 3, 64) &&
+        isValidString(data.payloadHash, 64, 64) &&
+        data.payloadHash.matches('^[a-f0-9]{64}$') &&
+        isValidString(data.signatureBlock, 12, 512) &&
+        isValidString(data.summary, 2, 500) &&
+        data.createdAt is timestamp;
+    }
+
+    // =========================================================
+    // Collection Match Rules
+    // =========================================================
+
+    match /admins/{uid} {
+      allow get: if isVerified() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(uid) && isValidAdminUser(incoming(), uid) && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /tenants/{tenantId} {
+      allow get: if isVerified() && isValidId(tenantId) && (
+        isAdmin() ||
+        existing().ownerUid == request.auth.uid ||
+        request.auth.uid in existing().staffUids ||
+        isTenantStaff(tenantId)
+      );
+      allow list: if isVerified() && (
+        isEmailAdmin() ||
+        existing().ownerUid == request.auth.uid ||
+        request.auth.uid in existing().staffUids
+      );
+      allow create: if isVerified() &&
+        isValidId(tenantId) &&
+        isValidTenant(incoming(), tenantId) &&
+        incoming().ownerUid == request.auth.uid &&
+        request.auth.uid in incoming().staffUids &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(tenantId) &&
+        isValidTenant(incoming(), tenantId) &&
+        (isAdmin() || isTenantAdmin(tenantId)) &&
+        incoming().tenantId == existing().tenantId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'billingTier', 'unitCount', 'tspMinCreditScore',
+          'tspMinIncomeRatio', 'tspMaxEvictions', 'allowGuarantor', 'staffUids', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // Staff membership subcollection (Master Gate)
+      match /members/{memberUid} {
+        allow get: if isVerified() && isValidId(tenantId) && isValidId(memberUid) && (
+          request.auth.uid == memberUid || isTenantStaff(tenantId)
+        );
+        allow list: if isVerified() && isEmailAdmin();
+        allow create: if isVerified() &&
+          isValidId(tenantId) &&
+          isValidId(memberUid) &&
+          isValidTenantMember(incoming(), memberUid) &&
+          (isTenantAdmin(tenantId) || (isTenantOwner(tenantId) && incoming().uid == request.auth.uid)) &&
+          incoming().addedBy == request.auth.uid &&
+          incoming().createdAt == request.time;
+        allow update: if isVerified() &&
+          isValidId(tenantId) &&
+          isValidId(memberUid) &&
+          isValidTenantMember(incoming(), memberUid) &&
+          isTenantAdmin(tenantId) &&
+          incoming().uid == existing().uid &&
+          incoming().addedBy == existing().addedBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName']);
+        allow delete: if isVerified() && isValidId(tenantId) && isValidId(memberUid) && isTenantAdmin(tenantId);
+      }
+
+      // Davi AI Leasing Module Root & RAG Stores (moduleId == 'leasing')
+      match /davi_ai_modules/{moduleId} {
+        allow get: if isVerified() && isValidId(tenantId) && moduleId == 'leasing';
+        allow list: if false;
+        allow create: if isVerified() &&
+          isValidId(tenantId) &&
+          moduleId == 'leasing' &&
+          isValidLeasingModuleConfig(incoming(), tenantId) &&
+          isTenantAdmin(tenantId) &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerified() &&
+          isValidId(tenantId) &&
+          moduleId == 'leasing' &&
+          isValidLeasingModuleConfig(incoming(), tenantId) &&
+          isTenantAdmin(tenantId) &&
+          incoming().tenantId == existing().tenantId &&
+          incoming().tenantOwnerUid == existing().tenantOwnerUid &&
+          incoming().moduleScope == existing().moduleScope &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'governanceVersion', 'ragToursJson', 'ragScreeningJson',
+            'ragLeaseJson', 'ragSupervisorJson', 'updatedAt'
+          ]);
+        allow delete: if false;
+
+        // 1. Prospect Conversations
+        match /prospect_conversations/{conversationId} {
+          allow get: if isVerified() && isValidId(tenantId) && isValidId(conversationId) && moduleId == 'leasing' && (
+            existing().applicantUid == request.auth.uid || isTenantStaff(tenantId)
+          );
+          allow list: if isVerified() && moduleId == 'leasing' && (
+            isEmailAdmin() ||
+            existing().applicantUid == request.auth.uid ||
+            existing().tenantOwnerUid == request.auth.uid
+          );
+          allow create: if isVerified() &&
+            isValidId(tenantId) &&
+            isValidId(conversationId) &&
+            moduleId == 'leasing' &&
+            isValidConversation(incoming(), tenantId, conversationId) &&
+            (incoming().applicantUid == request.auth.uid || isTenantStaff(tenantId)) &&
+            exists(/databases/$(database)/documents/tenants/$(tenantId)) &&
+            incoming().tenantOwnerUid == get(/databases/$(database)/documents/tenants/$(tenantId)).data.ownerUid &&
+            incoming().createdAt == request.time &&
+            incoming().updatedAt == request.time;
+          allow update: if isVerified() &&
+            isValidId(tenantId) &&
+            isValidId(conversationId) &&
+            moduleId == 'leasing' &&
+            isValidConversation(incoming(), tenantId, conversationId) &&
+            (existing().applicantUid == request.auth.uid || isTenantStaff(tenantId)) &&
+            incoming().conversationId == existing().conversationId &&
+            incoming().tenantId == existing().tenantId &&
+            incoming().tenantOwnerUid == existing().tenantOwnerUid &&
+            incoming().applicantUid == existing().applicantUid &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'guardrailTriggered', 'lastMessageSummary', 'ragStoreUsed', 'messages', 'updatedAt'
+            ]);
+          allow delete: if false;
+        }
+
+        // 2. Scheduled Tours
+        match /scheduled_tours/{tourId} {
+          allow get: if isVerified() && isValidId(tenantId) && isValidId(tourId) && moduleId == 'leasing' && (
+            existing().applicantUid == request.auth.uid || isTenantStaff(tenantId)
+          );
+          allow list: if isVerified() && moduleId == 'leasing' && (
+            isEmailAdmin() ||
+            existing().applicantUid == request.auth.uid ||
+            existing().tenantOwnerUid == request.auth.uid
+          );
+          allow create: if isVerified() &&
+            isValidId(tenantId) &&
+            isValidId(tourId) &&
+            moduleId == 'leasing' &&
+            isValidScheduledTour(incoming(), tenantId, tourId) &&
+            (incoming().applicantUid == request.auth.uid || isTenantStaff(tenantId)) &&
+            exists(/databases/$(database)/documents/tenants/$(tenantId)) &&
+            incoming().tenantOwnerUid == get(/databases/$(database)/documents/tenants/$(tenantId)).data.ownerUid &&
+            incoming().createdAt == request.time &&
+            incoming().updatedAt == request.time;
+          allow update: if isVerified() &&
+            isValidId(tenantId) &&
+            isValidId(tourId) &&
+            moduleId == 'leasing' &&
+            isValidScheduledTour(incoming(), tenantId, tourId) &&
+            existing().status != 'COMPLETED' &&
+            existing().status != 'CANCELLED' &&
+            (
+              isTenantStaff(tenantId) ||
+              (existing().applicantUid == request.auth.uid && incoming().status == 'CANCELLED')
+            ) &&
+            incoming().tourId == existing().tourId &&
+            incoming().tenantId == existing().tenantId &&
+            incoming().tenantOwnerUid == existing().tenantOwnerUid &&
+            incoming().applicantUid == existing().applicantUid &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scheduledSlot', 'tourType', 'updatedAt']);
+          allow delete: if false;
+        }
+
+        // 3. Rental Applications & Screening Workflows
+        match /applications/{applicationId} {
+          allow get: if isVerified() && isValidId(tenantId) && isValidId(applicationId) && moduleId == 'leasing' && (
+            existing().applicantUid == request.auth.uid || isTenantStaff(tenantId)
+          );
+          allow list: if isVerified() && moduleId == 'leasing' && (
+            isEmailAdmin() ||
+            existing().applicantUid == request.auth.uid ||
+            existing().tenantOwnerUid == request.auth.uid
+          );
+          allow create: if isVerified() &&
+            isValidId(tenantId) &&
+            isValidId(applicationId) &&
+            moduleId == 'leasing' &&
+            isValidApplication(incoming(), tenantId, applicationId) &&
+            (incoming().applicantUid == request.auth.uid || isTenantStaff(tenantId)) &&
+            incoming().status in ['SUBMITTED', 'SCREENED_PASS', 'PENDING_HUMAN_REVIEW'] &&
+            exists(/databases/$(database)/documents/tenants/$(tenantId)) &&
+            incoming().tenantOwnerUid == get(/databases/$(database)/documents/tenants/$(tenantId)).data.ownerUid &&
+            incoming().createdAt == request.time &&
+            incoming().updatedAt == request.time;
+          allow update: if isVerified() &&
+            isValidId(tenantId) &&
+            isValidId(applicationId) &&
+            moduleId == 'leasing' &&
+            isValidApplication(incoming(), tenantId, applicationId) &&
+            incoming().applicationId == existing().applicationId &&
+            incoming().tenantId == existing().tenantId &&
+            incoming().tenantOwnerUid == existing().tenantOwnerUid &&
+            incoming().applicantUid == existing().applicantUid &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            (
+              // Tier 1: Platform Admin / Tenant Staff Human-in-the-Loop Sign-Off
+              (
+                isTenantStaff(tenantId) &&
+                (existing().status != 'LEASE_EXECUTED' && existing().status != 'ADVERSE_ACTION_ISSUED' || isAdmin()) &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'humanReviewerUid', 'humanReviewerEmail',
+                  'humanSignOffNote', 'adverseActionNoticeText', 'updatedAt'
+                ])
+              ) ||
+              // Tier 2: Applicant E-Signature Lease Execution (only after approval/pass)
+              (
+                existing().applicantUid == request.auth.uid &&
+                existing().status in ['SCREENED_PASS', 'APPROVED', 'CONDITIONALLY_APPROVED'] &&
+                incoming().status == 'LEASE_EXECUTED' &&
+                incoming().leadPaintAcknowledged == true &&
+                isValidString(incoming().leaseSignatureBlock, 12, 512) &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'leadPaintAcknowledged', 'leaseSignatureBlock', 'updatedAt'
+                ])
+              )
+            );
+          allow delete: if false;
+        }
+
+        // 4. Immutable Cryptographic Evaluation Audit Logs
+        match /evaluation_logs/{evaluationId} {
+          allow get: if isVerified() && isValidId(tenantId) && isValidId(evaluationId) && moduleId == 'leasing' && (
+            existing().applicantUid == request.auth.uid || isTenantStaff(tenantId)
+          );
+          allow list: if isVerified() && moduleId == 'leasing' && (
+            isEmailAdmin() ||
+            existing().applicantUid == request.auth.uid ||
+            existing().tenantOwnerUid == request.auth.uid
+          );
+          allow create: if isVerified() &&
+            isValidId(tenantId) &&
+            isValidId(evaluationId) &&
+            moduleId == 'leasing' &&
+            isValidEvaluationLog(incoming(), tenantId) &&
+            (incoming().applicantUid == request.auth.uid || isTenantStaff(tenantId)) &&
+            exists(/databases/$(database)/documents/tenants/$(tenantId)) &&
+            incoming().tenantOwnerUid == get(/databases/$(database)/documents/tenants/$(tenantId)).data.ownerUid &&
+            incoming().createdAt == request.time;
+          allow update, delete: if false;
+        }
+      }
+    }
+  }
+}
